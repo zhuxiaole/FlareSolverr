@@ -27,9 +27,12 @@ docker run -d \
   -p 8191:8191 \
   -e LOG_LEVEL=info \
   -e MAX_CONCURRENT_BROWSERS=3 \
+  --tmpfs /tmp:size=256M,mode=1777 \
   --restart unless-stopped \
   ghcr.io/zhuxiaole/flaresolverr:latest
 ```
+
+> **Storage & SSD Performance Optimization**: Each challenge creates temporary browser profile files in `/tmp`. Mounting `/tmp` as `tmpfs` keeps them in RAM and avoids host disk/NVMe writes. `size=256M` is a cap; typical usage is ~10–30 MB per request and is cleared when the request finishes. Adjust as needed.
 
 ### Using Docker Compose
 
@@ -44,6 +47,8 @@ services:
       - BROWSER_WAIT_TIMEOUT=1
     ports:
       - "8191:8191"
+    tmpfs:
+      - /tmp:size=256M,mode=1777
     restart: unless-stopped
 ```
 

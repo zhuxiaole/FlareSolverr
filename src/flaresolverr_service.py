@@ -6,6 +6,7 @@ import threading
 import time
 from datetime import timedelta
 from html import escape
+from random import uniform
 from urllib.parse import unquote, quote
 import urllib.parse
 
@@ -387,7 +388,7 @@ async def _async_resolve_challenge(req: V1RequestBase, browser, method: str) -> 
 
             # 自动调用 zendriver 原生 verify_cf 穿透 Turnstile / 5秒盾
             try:
-                await page.verify_cf(click_delay=2, timeout=6)
+                await page.verify_cf(click_delay=2 + uniform(0.1, 0.5), timeout=6)
             except Exception:
                 # 兼容非标准/内嵌 Shadow DOM Turnstile 部件，执行坐标点击降级处理
                 try:

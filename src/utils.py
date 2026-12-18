@@ -150,14 +150,18 @@ def create_proxy_extension(proxy: dict) -> str:
     }
     """
 
+    # Values below originate from the untrusted `proxy` object of the /v1 API
+    # request. They must be encoded as JSON string/number literals, never
+    # interpolated as raw text, so none of them can break out of their
+    # intended position in the generated JavaScript.
     background_js = """
     var config = {
         mode: "fixed_servers",
         rules: {
             singleProxy: {
-                scheme: "%s",
-                host: "%s",
-                port: %d
+                scheme: %s,
+                host: %s,
+                port: %s
             },
             bypassList: ["localhost"]
         }
@@ -168,8 +172,8 @@ def create_proxy_extension(proxy: dict) -> str:
     function callbackFn(details) {
         return {
             authCredentials: {
-                username: "%s",
-                password: "%s"
+                username: %s,
+                password: %s
             }
         };
     }
@@ -180,11 +184,11 @@ def create_proxy_extension(proxy: dict) -> str:
         ['blocking']
     );
     """ % (
-        scheme,
-        host,
-        port,
-        username,
-        password
+        json.dumps(scheme),
+        json.dumps(host),
+        json.dumps(port),
+        json.dumps(username),
+        json.dumps(password)
     )
 
     proxy_extension_dir = tempfile.mkdtemp()
@@ -312,6 +316,34 @@ async def start_browser(proxy: dict = None):
         # 默认：存在 DISPLAY（包括 Xvfb 虚拟桌面）时使用有头模式渲染以轻松通过 Cloudflare Turnstile
         headless = not has_xvfb and not os.environ.get("DISPLAY")
 
+    # Chrome parses --disable-features as a single value: passing the switch a
+    # second time keeps the last value and silently discards the earlier one
+    # whole, along with every feature it named. Collect the names here and emit
+    # one switch once, below, after every branch that may add to them.
+    disabled_features = [
+        'LocalNetworkAccessChecks',  # disable breaking popup
+        # disable AI model download
+        'OptimizationGuideOnDeviceModel',
+        'GlicActor',
+        'GlicActorUi',
+        'PromptAPIForGeminiNano',
+        'PromptAPIX',
+        'PromptAPINoTranslation',
+        'SummarizationAPIForGeminiNano',
+        'WriterAPIForGeminiNano',
+        'TranslationAPI',
+        'LanguageDetectionAPI',
+        'AIPromptAPI',
+        'AIRewriteAPI',
+        'AIWritingAssistant',
+        'AIGenerativeSuggestions',
+        'AIGeneratedFlags',
+        'AICompositionFeature',
+        'HistoryAI',
+        'TabOrganizer',
+        'SmartSuggestion',
+    ]
+
     browser_args = [
         "--window-size=1920,1080",
         "--disable-dev-shm-usage",
@@ -330,9 +362,12 @@ async def start_browser(proxy: dict = None):
     proxy_extension_dir = None
     if proxy and all(key in proxy for key in ['url', 'username', 'password']):
         proxy_extension_dir = create_proxy_extension(proxy)
+        disabled_features.append('DisableLoadExtensionCommandLineSwitch')
         browser_args.append(f"--load-extension={os.path.abspath(proxy_extension_dir)}")
     elif proxy and 'url' in proxy:
         browser_args.append(f"--proxy-server={proxy['url']}")
+
+    browser_args.append(f"--disable-features={','.join(disabled_features)}")
 
     lang = os.environ.get('LANG', 'en-US')
     browser = await zd.start(
