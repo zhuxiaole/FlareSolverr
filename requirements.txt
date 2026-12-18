@@ -5,6 +5,6 @@ requests==2.34.2
 certifi==2026.10.23
 websockets==17.3
 packaging==26.3
-zendriver>=0.17.1
+zendriver==0.20.1
 # Only required for Windows
 pefile==2024.8.26; platform_system == "Windows"
